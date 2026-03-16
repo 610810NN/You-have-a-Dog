@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>赛博养狗 · 终极版(武器/攻击/真实小游戏)</title>
+    <!-- MQTT 和 QR 码 -->
+    <script src="https://unpkg.com/mqtt@5.0.0/dist/mqtt.min.js"></script>
+    <script>window.mqtt || document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.0.0/dist/mqtt.min.js"><\/script>');</script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script>window.qrcode || document.write('<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.min.js"><\/script>');</script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; user-select: none; }
+        body { background: #1a332b; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 16px; }
+        .game-container { max-width: 1300px; width: 100%; background: #6b8c7b; border-radius: 40px; box-shadow: 0 20px 30px rgba(0,0,0,0.6); padding: 24px; border: 4px solid #4a6659; position: relative; }
+        canvas { display: block; margin: 0 auto; width: 100%; height: auto; background: #b8dac2; border-radius: 28px; border: 5px solid #4d705f; cursor: crosshair; box-shadow: 0 0 0 2px #2e4b3d; }
+        /* 登录覆盖层 */
+        #loginOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 30, 20, 0.9); backdrop-filter: blur(6px);
+            display: flex; justify-content: center; align-items: center; z-index: 2000;
+        }
+        .login-card {
+            background: #e2f0e6; border-radius: 60px; padding: 40px; width: 360px;
+            border: 6px solid #5b8c70; box-shadow: 0 15px 25px #1e3a2a;
+            text-align: center;
+        }
+        .login-card h2 { color: #1b4e31; margin-bottom: 30px; font-size: 2rem; }
+        .login-card input { width: 100%; padding: 15px 25px; margin: 10px 0; border-radius: 40px; border: 3px solid #4d7a62; font-size: 1rem; background: #f9fff9; }
+        .login-card button { background: #f8b56c; border: none; border-radius: 40px; padding: 15px; width: 100%; margin: 10px 0; font-weight: bold; font-size: 1.2rem; border-bottom: 5px solid #a4682b; cursor: pointer; }
+        .login-card .toggle { color: #286b41; margin-top: 15px; cursor: pointer; text-decoration: underline; }
+        /* 主菜单图标 (右上角) */
+        .main-menu-icon {
+            position: absolute; top: 30px; right: 30px; z-index: 200;
+            background: #edd7b0; width: 70px; height: 70px; border-radius: 50%;
+            border: 5px solid #3f6b53; display: flex; align-items: center; justify-content: center;
+            font-size: 2.5rem; cursor: pointer; box-shadow: 0 8px 0 #2b543e;
+            transition: 0.1s;
+        }
+        .main-menu-icon:active { transform: translateY(5px); box-shadow: 0 3px 0 #2b543e; }
+        /* 应用菜单浮层 (右上角) */
+        .apps-popup {
+            position: absolute; top: 110px; right: 30px; width: 300px;
+            background: #ddeee2; border-radius: 50px; border: 4px solid #3f6b53;
+            padding: 25px; box-shadow: 0 10px 25px #1a3527; z-index: 190;
+            display: none; grid-template-columns: repeat(3, 1fr); gap: 20px;
+        }
+        .apps-popup.show { display: grid; }
+        .app-icon {
+            background: #edd7b0; width: 70px; height: 70px; border-radius: 40px;
+            border: 4px solid #5a7f68; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; font-size: 2rem;
+            cursor: pointer; box-shadow: 0 5px 0 #3b5e4b; transition: 0.1s;
+            color: #1f4a33; font-weight: bold;
+        }
+        .app-icon:active { transform: translateY(4px); box-shadow: 0 1px 0 #3b5e4b; }
+        .app-icon span { font-size: 0.7rem; margin-top: -5px; }
+        /* 滑动面板 */
+        .slide-panel {
+            position: absolute; top: 80px; right: 30px; width: 480px; max-height: 80vh;
+            background: #ecf7f0; border-radius: 50px; border: 4px solid #3f6b53;
+            padding: 25px; box-shadow: 0 15px 30px #1f3d2f; z-index: 180;
+            display: none; overflow-y: auto;
+        }
+        .slide-panel.show { display: block; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .panel-header h3 { color: #1e5339; font-size: 1.8rem; }
+        .close-btn { background: #ff9f7c; width: 40px; height: 40px; border-radius: 30px; border: 3px solid #a0451e; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; font-weight: bold; }
+        /* 绘制画板 */
+        #paintCanvasBig { width: 300px; height: 300px; background: transparent; border-radius: 30px; border: 4px solid #3c604b; cursor: crosshair; margin: 0 auto; display: block; }
+        .paint-tools { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; justify-content: center; }
+        .paint-tools button, .paint-tools input { background: #ffcf9a; border: none; border-radius: 40px; padding: 8px 16px; font-weight: 600; border-bottom: 4px solid #a6632b; cursor: pointer; }
+        /* 列表样式 */
+        .friend-item, .mail-item, .request-item { background: #cde0d5; border-radius: 40px; padding: 12px 18px; margin: 8px 0; display: flex; justify-content: space-between; align-items: center; }
+        .friend-item button, .mail-item button, .request-item button { background: #f8b56c; border: none; border-radius: 30px; padding: 5px 15px; border-bottom: 3px solid #9e602b; cursor: pointer; }
+        .room-bar { background: #578067; border-radius: 50px; padding: 8px 24px; display: flex; align-items: center; gap: 15px; margin-bottom: 16px; flex-wrap: wrap; }
+        #qrcodeCanvas { width: 70px; height: 70px; background: white; border-radius: 16px; padding: 5px; }
+        .friend-panel { background: #d5e8dd; border-radius: 32px; padding: 16px 24px; margin-top: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .selected-dog { background: #c3b28a; border-radius: 32px; padding: 8px 22px; border: 2px solid #a4814e; }
+        .food-btn { background: #ffb347; border: none; border-radius: 30px; padding: 8px 20px; font-weight: 600; border-bottom: 4px solid #a6632b; cursor: pointer; width: 100%; margin-top: 10px; }
+        /* 互动菜单 */
+        .interact-menu {
+            position: absolute; background: #ecf7f0; border-radius: 40px; border: 4px solid #3f6b53;
+            padding: 15px; display: none; flex-direction: column; gap: 10px; z-index: 250;
+            box-shadow: 0 10px 20px #1a3527;
+        }
+        .interact-menu button { background: #ffcf9a; border: none; border-radius: 30px; padding: 10px 20px; font-weight: 600; border-bottom: 4px solid #a6632b; cursor: pointer; }
+        /* 小游戏画板 */
+        .game-canvas-small { width: 100%; height: 200px; background: #aac7b8; border-radius: 30px; border: 3px solid #3f6b53; margin-bottom: 15px; cursor: pointer; }
+        .game-controls { display: flex; gap: 10px; justify-content: center; }
+        .weapon-indicator { font-size: 24px; letter-spacing: 5px; }
+    </style>
+</head>
+<body>
+<div id="loginOverlay">
+    <div class="login-card">
+        <h2>🐕 赛博养狗</h2>
+        <input type="text" id="loginUsername" placeholder="用户名" autocomplete="off">
+        <input type="password" id="loginPassword" placeholder="密码" autocomplete="off">
+        <button id="loginBtn">登录</button>
+        <button id="registerBtn">注册新账号</button>
+        <div class="toggle" id="guestMode">以游客身份继续</div>
+    </div>
+</div>
+
+<div class="game-container" id="gameContainer" style="display: none;">
+    <!-- 更多菜单图标 -->
+    <div class="main-menu-icon" id="menuIcon">⋯</div>
+    <div class="apps-popup" id="appsPopup">
+        <div class="app-icon" id="appPaint"><div>🎨</div><span>绘制</span></div>
+        <div class="app-icon" id="appBackpack"><div>🎒</div><span>背包</span></div>
+        <div class="app-icon" id="appFriends"><div>👥</div><span>好友</span></div>
+        <div class="app-icon" id="appMail"><div>✉️</div><span>邮件</span></div>
+        <div class="app-icon" id="appSettings"><div>⚙️</div><span>设置</span></div>
+        <div class="app-icon" id="appGames"><div>🎮</div><span>小游戏</span></div>
+    </div>
+
+    <!-- 绘制面板 -->
+    <div class="slide-panel" id="paintPanel">
+        <div class="panel-header"><h3>🎨 绘制小狗</h3><div class="close-btn" id="closePaint">✕</div></div>
+        <canvas id="paintCanvasBig" width="128" height="128"></canvas>
+        <div class="paint-tools">
+            <input type="color" id="paintColor" value="#8B5A2B">
+            <button id="clearPaintBtn">清空</button>
+            <button id="saveDogBtn">保存</button>
+        </div>
+    </div>
+
+    <!-- 背包面板 (增加武器计数) -->
+    <div class="slide-panel" id="backpackPanel">
+        <div class="panel-header"><h3>🎒 背包</h3><div class="close-btn" id="closeBackpack">✕</div></div>
+        <div style="background:#b7d5c4; border-radius:40px; padding:15px;">
+            <div style="display:flex; justify-content:space-between;"><span>🍗 饥饿度</span><span id="hungerDisplay">100/100</span></div>
+            <div style="display:flex; justify-content:space-between; margin-top:10px;"><span>🍖 狗粮</span><span id="foodCountDisplay">0</span></div>
+            <div style="display:flex; justify-content:space-between; margin-top:10px;"><span>⚔️ 武器</span><span id="weaponCountDisplay">0/3</span></div>
+            <button class="food-btn" id="collectFoodBtn">⏱️ 领取狗粮(1h)</button>
+            <button class="food-btn" id="feedHungerBtn">🍲 喂食狗粮(+30)</button>
+            <hr style="margin:15px 0;">
+            <div>📏 体积 <span id="sizeDisplay">1.0</span> | 成长喂食 <span id="feedCountDisplay">0</span></div>
+            <div>⏳ 下次长大: 还需 <span id="nextGoal">3</span> 次</div>
+        </div>
+    </div>
+
+    <!-- 好友面板 -->
+    <div class="slide-panel" id="friendsPanel">
+        <div class="panel-header"><h3>👥 好友</h3><div class="close-btn" id="closeFriends">✕</div></div>
+        <div style="margin-bottom:15px;">
+            <input type="text" id="searchFriendId" placeholder="输入好友ID" style="width:70%; padding:10px; border-radius:40px; border:2px solid #3f6b53;">
+            <button id="sendFriendRequestBtn" style="padding:10px 15px;">➕ 添加</button>
+        </div>
+        <h4>好友列表</h4>
+        <div id="friendsList"></div>
+        <h4>好友请求</h4>
+        <div id="friendRequestsList"></div>
+    </div>
+
+    <!-- 邮件面板 -->
+    <div class="slide-panel" id="mailPanel">
+        <div class="panel-header"><h3>✉️ 邮件</h3><div class="close-btn" id="closeMail">✕</div></div>
+        <div id="mailList"></div>
+    </div>
+
+    <!-- 设置面板 -->
+    <div class="slide-panel" id="settingsPanel">
+        <div class="panel-header"><h3>⚙️ 设置</h3><div class="close-btn" id="closeSettings">✕</div></div>
+        <div style="background:#cde0d5; border-radius:40px; padding:20px;">
+            <div>个人ID: <strong id="myUserId"></strong></div>
+            <div style="margin-top:15px;">小狗名字: <input type="text" id="dogNameInput" value="我" style="padding:8px; border-radius:30px;"></div>
+            <button id="changeNameBtn">修改名字</button>
+            <hr style="margin:15px 0;">
+            <h4>修改密码</h4>
+            <input type="password" id="oldPwd" placeholder="旧密码" style="width:100%; margin:5px 0; padding:10px; border-radius:40px;">
+            <input type="password" id="newPwd" placeholder="新密码" style="width:100%; margin:5px 0; padding:10px; border-radius:40px;">
+            <button id="changePwdBtn">确认修改</button>
+        </div>
+    </div>
+
+    <!-- 小游戏面板 (包含三个真实小游戏) -->
+    <div class="slide-panel" id="gamesPanel">
+        <div class="panel-header"><h3>🎮 小游戏</h3><div class="close-btn" id="closeGames">✕</div></div>
+        <div style="margin-bottom:20px;">
+            <span>今日剩余次数: </span><span id="gameCountDisplay"></span>
+        </div>
+        <!-- 射箭游戏 -->
+        <div style="background:#cde0d5; border-radius:40px; padding:15px; margin-bottom:20px;">
+            <h4>🏹 射箭</h4>
+            <canvas id="gameArcheryCanvas" width="400" height="150" style="width:100%; height:150px; background:#d4e6d9; border-radius:30px; border:2px solid #3f6b53;"></canvas>
+            <div class="game-controls">
+                <button id="playArcheryBtn" class="food-btn" style="width:auto;">开始射箭</button>
+            </div>
+        </div>
+        <!-- 数独游戏 (2x2) -->
+        <div style="background:#cde0d5; border-radius:40px; padding:15px; margin-bottom:20px;">
+            <h4>🔢 简单数独</h4>
+            <div id="sudokuGrid" style="display:grid; grid-template-columns: repeat(2, 1fr); gap:10px; margin:15px 0;">
+                <input type="text" id="sudoku1" maxlength="1" style="width:60px; height:60px; text-align:center; font-size:24px; border-radius:20px; border:2px solid #3f6b53;">
+                <input type="text" id="sudoku2" maxlength="1" style="width:60px; height:60px; text-align:center; font-size:24px; border-radius:20px; border:2px solid #3f6b53;">
+                <input type="text" id="sudoku3" maxlength="1" style="width:60px; height:60px; text-align:center; font-size:24px; border-radius:20px; border:2px solid #3f6b53;">
+                <input type="text" id="sudoku4" maxlength="1" style="width:60px; height:60px; text-align:center; font-size:24px; border-radius:20px; border:2px solid #3f6b53;">
+            </div>
+            <button id="checkSudokuBtn" class="food-btn">检查答案</button>
+        </div>
+        <!-- 丢飞盘游戏 -->
+        <div style="background:#cde0d5; border-radius:40px; padding:15px;">
+            <h4>🥏 丢飞盘</h4>
+            <canvas id="gameFrisbeeCanvas" width="400" height="150" style="width:100%; height:150px; background:#d4e6d9; border-radius:30px; border:2px solid #3f6b53;"></canvas>
+            <div class="game-controls">
+                <button id="playFrisbeeBtn" class="food-btn" style="width:auto;">开始丢飞盘</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 互动菜单 -->
+    <div id="interactMenu" class="interact-menu" style="display: none;"></div>
+
+    <!-- 房间栏 -->
+    <div class="room-bar">
+        <span>🚪 房间: <strong id="roomIdDisplay"></strong></span>
+        <button class="button-secondary" id="copyRoomBtn">📋 复制链接</button>
+        <button class="button-secondary" id="newRoomBtn">🔄 新房间</button>
+        <canvas id="qrcodeCanvas" width="70" height="70"></canvas>
+    </div>
+
+    <!-- 世界画布 -->
+    <canvas id="gameCanvas" width="900" height="450"></canvas>
+
+    <!-- 狗友栏 -->
+    <div class="friend-panel">
+        <span>🌐 在线 <span id="onlineCount">0</span> 人</span>
+        <span id="selectedDogInfo" class="selected-dog">👆 点击小狗</span>
+    </div>
+</div>
+
+<script>
+// ---------- 登录系统 (独立优先) ----------
+(function() {
+    document.addEventListener('DOMContentLoaded', function() {
+        const loginOverlay = document.getElementById('loginOverlay');
+        const gameContainer = document.getElementById('gameContainer');
+        const loginBtn = document.getElementById('loginBtn');
+        const registerBtn = document.getElementById('registerBtn');
+        const guestMode = document.getElementById('guestMode');
+        const loginUsername = document.getElementById('loginUsername');
+        const loginPassword = document.getElementById('loginPassword');
+
+        let usersDB = {};
+        try {
+            const stored = localStorage.getItem('cyberdog_users_v5');
+            if (stored) usersDB = JSON.parse(stored);
+        } catch (e) { console.warn('读取用户数据失败', e); }
+
+        function saveUsersDB() {
+            try { localStorage.setItem('cyberdog_users_v5', JSON.stringify(usersDB)); }
+            catch (e) { alert('本地存储失败，请检查隐私模式'); }
+        }
+
+        function loadUserData(username) {
+            const userData = usersDB[username].data;
+            window.__savedUserData = userData;
+            window.__currentUser = username;
+            loginOverlay.style.display = 'none';
+            gameContainer.style.display = 'block';
+            if (window.gameInitialized) {
+                location.reload();
+            } else {
+                let waitCount = 0;
+                const waitInterval = setInterval(function() {
+                    if (typeof window.initGame === 'function') {
+                        clearInterval(waitInterval);
+                        window.initGame();
+                    } else if (waitCount++ > 30) {
+                        clearInterval(waitInterval);
+                        alert('游戏加载超时，请刷新');
+                    }
+                }, 200);
+            }
+        }
+
+        loginBtn.addEventListener('click', function() {
+            const uname = loginUsername.value.trim();
+            const pwd = loginPassword.value.trim();
+            if (!uname || !pwd) { alert('请输入用户名和密码'); return; }
+            if (usersDB[uname] && usersDB[uname].password === pwd) {
+                loadUserData(uname);
+            } else { alert('用户名或密码错误'); }
+        });
+
+        registerBtn.addEventListener('click', function() {
+            const uname = loginUsername.value.trim();
+            const pwd = loginPassword.value.trim();
+            if (!uname || !pwd) { alert('请输入用户名和密码'); return; }
+            if (usersDB[uname]) { alert('用户名已存在'); return; }
+            const defaultData = {
+                dog: {
+                    feedCount: 0, growthStage: 0, sizeMultiplier: 1.0, lastFeedTime: 0,
+                    intimacy: 0, hunger: 100, lastHungerUpdate: Date.now(),
+                    lastFoodCollect: 0, foodInventory: 0, weapons: 0, dead: false
+                },
+                dogImageBase64: '',
+                x: 400, y: 220,
+                dogName: '我',
+                friends: [],
+                friendRequests: [],
+                mails: [],
+                gameCounts: { archery: 2, sudoku: 2, frisbee: 2 },
+                lastGameReset: Date.now()
+            };
+            usersDB[uname] = { password: pwd, data: defaultData };
+            saveUsersDB();
+            alert('注册成功，请登录');
+        });
+
+        guestMode.addEventListener('click', function() {
+            const guestName = 'guest_' + Math.random().toString(36).substring(2,8);
+            const defaultData = {
+                dog: { feedCount:0, growthStage:0, sizeMultiplier:1.0, lastFeedTime:0, intimacy:0,
+                    hunger:100, lastHungerUpdate:Date.now(), lastFoodCollect:0, foodInventory:0, weapons:0, dead: false },
+                dogImageBase64: '',
+                x:400, y:220,
+                dogName:'我',
+                friends:[],
+                friendRequests:[],
+                mails:[],
+                gameCounts: { archery:2, sudoku:2, frisbee:2 },
+                lastGameReset: Date.now()
+            };
+            usersDB[guestName] = { password: 'guest', data: defaultData };
+            saveUsersDB();
+            loadUserData(guestName);
+        });
+
+        if (window.__savedUserData) {
+            loginOverlay.style.display = 'none';
+            gameContainer.style.display = 'block';
+            if (typeof window.initGame === 'function') window.initGame();
+        }
+    });
+})();
+
+// ---------- 游戏初始化 ----------
+window.initGame = function() {
+    console.log('游戏开始初始化...');
+    const canvas = document.getElementById('gameCanvas');
+    if (!canvas) { console.error('画布不存在'); return; }
+    const ctx = canvas.getContext('2d');
+    const paintCanvas = document.getElementById('paintCanvasBig');
+    const paintCtx = paintCanvas.getContext('2d');
+    const width = canvas.width, height = canvas.height;
+    const PAINT_SIZE = 128;
+
+    paintCtx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+    paintCtx.strokeStyle = '#888';
+    paintCtx.lineWidth = 1;
+    paintCtx.setLineDash([2, 2]);
+    paintCtx.strokeRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+    paintCtx.setLineDash([]);
+
+    let currentColor = '#8B5A2B';
+    document.getElementById('paintColor').addEventListener('input', (e) => { currentColor = e.target.value; });
+
+    let painting = false;
+    paintCanvas.addEventListener('mousedown', (e) => { painting = true; drawOnPaint(e); });
+    paintCanvas.addEventListener('mousemove', (e) => { if (painting) drawOnPaint(e); });
+    paintCanvas.addEventListener('mouseup', () => { painting = false; });
+    paintCanvas.addEventListener('mouseleave', () => { painting = false; });
+
+    function drawOnPaint(e) {
+        const rect = paintCanvas.getBoundingClientRect();
+        const scale = PAINT_SIZE / rect.width;
+        const x = Math.floor((e.clientX - rect.left) * scale);
+        const y = Math.floor((e.clientY - rect.top) * scale);
+        if (x < 0 || y < 0 || x >= PAINT_SIZE || y >= PAINT_SIZE) return;
+        paintCtx.fillStyle = currentColor;
+        paintCtx.beginPath();
+        paintCtx.arc(x, y, 8, 0, 2*Math.PI);
+        paintCtx.fill();
+    }
+
+    document.getElementById('clearPaintBtn').addEventListener('click', () => {
+        paintCtx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+        paintCtx.strokeStyle = '#888';
+        paintCtx.lineWidth = 1;
+        paintCtx.setLineDash([2, 2]);
+        paintCtx.strokeRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+        paintCtx.setLineDash([]);
+    });
+
+    // 房间 / MQTT
+    const clientId = 'client_' + Math.random().toString(36).substring(2, 10) + Date.now();
+    let roomId = new URLSearchParams(location.search).get('room') || 'default_park';
+    let mqttClient = null;
+    document.getElementById('roomIdDisplay').innerText = roomId;
+
+    function generateQR() {
+        try {
+            const qr = qrcode(0, 'M');
+            qr.addData(window.location.href.split('?')[0] + '?room=' + encodeURIComponent(roomId));
+            qr.make();
+            const qrCanvas = document.getElementById('qrcodeCanvas');
+            const size = qr.getModuleCount();
+            const cellSize = 5;
+            qrCanvas.width = size * cellSize;
+            qrCanvas.height = size * cellSize;
+            const qctx = qrCanvas.getContext('2d');
+            for (let row = 0; row < size; row++) {
+                for (let col = 0; col < size; col++) {
+                    qctx.fillStyle = qr.isDark(row, col) ? '#000' : '#fff';
+                    qctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+                }
+            }
+        } catch (e) { console.warn('二维码生成失败', e); }
+    }
+    generateQR();
+
+    document.getElementById('copyRoomBtn').addEventListener('click', () => {
+        const link = window.location.href.split('?')[0] + '?room=' + encodeURIComponent(roomId);
+        navigator.clipboard.writeText(link).then(() => alert('链接已复制'));
+    });
+
+    document.getElementById('newRoomBtn').addEventListener('click', () => {
+        const newRoom = prompt('输入新房间名', 'room' + Math.floor(Math.random()*1000));
+        if (newRoom) window.location.href = window.location.pathname + '?room=' + encodeURIComponent(newRoom);
+    });
+
+    // 玩家数据 (增加武器)
+    const savedUserData = window.__savedUserData || {
+        dog: {}, dogImageBase64: '', x:400, y:220, dogName:'我', friends:[], friendRequests:[], mails:[],
+        gameCounts: { archery:2, sudoku:2, frisbee:2 }, lastGameReset: Date.now()
+    };
+    const player = {
+        id: clientId,
+        name: savedUserData.dogName || window.__currentUser || '我',
+        x: savedUserData.x || 400,
+        y: savedUserData.y || 220,
+        targetX: savedUserData.x || 400,
+        targetY: savedUserData.y || 220,
+        dog: {
+            feedCount: savedUserData.dog.feedCount || 0,
+            growthStage: savedUserData.dog.growthStage || 0,
+            sizeMultiplier: savedUserData.dog.sizeMultiplier || 1.0,
+            lastFeedTime: savedUserData.dog.lastFeedTime || 0,
+            intimacy: savedUserData.dog.intimacy || 0,
+            hunger: savedUserData.dog.hunger !== undefined ? savedUserData.dog.hunger : 100,
+            lastHungerUpdate: savedUserData.dog.lastHungerUpdate || Date.now(),
+            lastFoodCollect: savedUserData.dog.lastFoodCollect || 0,
+            foodInventory: savedUserData.dog.foodInventory || 0,
+            weapons: savedUserData.dog.weapons || 0,   // 新增武器数量
+            dead: savedUserData.dog.dead || false
+        },
+        thresholds: [3, 13, 33, 53, 83, 123],
+        friends: savedUserData.friends || [],
+        friendRequests: savedUserData.friendRequests || [],
+        mails: savedUserData.mails || [],
+        gameCounts: savedUserData.gameCounts || { archery:2, sudoku:2, frisbee:2 },
+        lastGameReset: savedUserData.lastGameReset || Date.now()
+    };
+    let myDogImage = null;
+    let myDogImageBase64 = savedUserData.dogImageBase64 || '';
+    if (myDogImageBase64) {
+        const img = new Image();
+        img.src = myDogImageBase64;
+        img.onload = () => { myDogImage = img; };
+    }
+
+    function savePlayerData() {
+        if (!window.__currentUser) return;
+        const dataToSave = {
+            dog: player.dog,
+            dogImageBase64: myDogImageBase64,
+            x: player.x,
+            y: player.y,
+            dogName: player.name,
+            friends: player.friends,
+            friendRequests: player.friendRequests,
+            mails: player.mails,
+            gameCounts: player.gameCounts,
+            lastGameReset: player.lastGameReset
+        };
+        try {
+            let usersDB = JSON.parse(localStorage.getItem('cyberdog_users_v5') || '{}');
+            if (usersDB[window.__currentUser]) {
+                usersDB[window.__currentUser].data = dataToSave;
+                localStorage.setItem('cyberdog_users_v5', JSON.stringify(usersDB));
+            }
+        } catch (e) { console.warn('保存失败', e); }
+    }
+
+    // ---------- 地图障碍物 ----------
+    const obstacles = [
+        { x: 150, y: 120, w: 80, h: 20 },
+        { x: 400, y: 300, w: 200, h: 15 },
+        { x: 600, y: 100, w: 15, h: 150 },
+        { x: 200, y: 380, w: 300, h: 15 }
+    ];
+
+    function collidesWithObstacles(x, y, r) {
+        for (let obs of obstacles) {
+            let closestX = Math.max(obs.x, Math.min(x, obs.x + obs.w));
+            let closestY = Math.max(obs.y, Math.min(y, obs.y + obs.h));
+            let dx = x - closestX;
+            let dy = y - closestY;
+            if (dx * dx + dy * dy < r * r) return true;
+        }
+        return false;
+    }
+
+    // ---------- 地图物品 (武器/狗粮) ----------
+    let mapItems = []; // { x, y, type: 'food' or 'weapon' }
+    const itemSpawnInterval = 60 * 1000; // 1分钟
+    setInterval(() => {
+        let attempts = 0;
+        while (attempts < 50) {
+            let x = 50 + Math.random() * (width - 100);
+            let y = 50 + Math.random() * (height - 100);
+            if (!collidesWithObstacles(x, y, 12)) {
+                mapItems.push({ x, y, type: Math.random() < 0.5 ? 'food' : 'weapon' });
+                break;
+            }
+            attempts++;
+        }
+        if (mapItems.length > 20) mapItems.splice(0, 5);
+    }, itemSpawnInterval);
+
+    // 捡起物品 (修改：武器累加)
+    function pickupItem(itemIndex) {
+        const item = mapItems[itemIndex];
+        if (!item) return;
+        if (item.type === 'food') {
+            player.dog.feedCount += 1;
+            player.dog.lastFeedTime = Date.now();
+            let newStage = player.dog.growthStage;
+            for (let i = player.dog.growthStage; i < player.thresholds.length; i++) {
+                if (player.dog.feedCount >= player.thresholds[i]) newStage = i + 1;
+                else break;
+            }
+            if (newStage !== player.dog.growthStage) {
+                player.dog.growthStage = newStage;
+                player.dog.sizeMultiplier = 1 + 0.2 * newStage;
+            }
+            updateSizeDisplay();
+            alert('捡到狗粮！成长+1');
+        } else if (item.type === 'weapon') {
+            if (player.dog.weapons < 3) {
+                player.dog.weapons += 1;
+                alert(`捡到武器！当前武器数量: ${player.dog.weapons}/3`);
+            } else {
+                alert('武器已满 (最多3把)');
+            }
+        }
+        mapItems.splice(itemIndex, 1);
+        updateWeaponUI();
+        savePlayerData();
+    }
+
+    // 碰撞攻击检测
+    function checkAttackCollisions() {
+        // 玩家与其他狗
+        for (let [id, dog] of otherDogsMap.entries()) {
+            if (dog.dog.dead) continue;
+            let dist = Math.hypot(player.x - dog.x, player.y - dog.y);
+            let r1 = 18 * player.dog.sizeMultiplier;
+            let r2 = 18 * dog.dog.sizeMultiplier;
+            if (dist < r1 + r2) {
+                // 发生碰撞
+                if (player.dog.weapons > 0 && !player.dog.dead) {
+                    // 玩家攻击对方
+                    player.dog.weapons -= 1;
+                    dog.dog.hunger = Math.floor(dog.dog.hunger * 2/3);
+                    if (dog.dog.hunger <= 0) dog.dog.dead = true;
+                    // 发送武器攻击消息给对方
+                    if (mqttClient) {
+                        mqttClient.publish(`room/${roomId}/weapon_hit/${id}`, clientId);
+                    }
+                    alert(`你用武器攻击了 ${dog.name}！`);
+                } else if (dog.dog.weapons > 0) {
+                    // 对方攻击玩家
+                    dog.dog.weapons -= 1;
+                    player.dog.hunger = Math.floor(player.dog.hunger * 2/3);
+                    if (player.dog.hunger <= 0) player.dog.dead = true;
+                    alert(`你被 ${dog.name} 的武器攻击了！`);
+                }
+                updateWeaponUI();
+                updateHungerUI();
+                savePlayerData();
+            }
+        }
+    }
+
+    // 监听武器攻击消息
+    if (mqttClient) {
+        mqttClient.on('message', (topic, message) => {
+            const parts = topic.split('/');
+            if (parts.length !== 4) return;
+            const type = parts[2]; const fromId = parts[3];
+            if (type === 'weapon_hit' && fromId !== clientId) {
+                // 自己被武器击中（来自其他人的攻击消息）
+                player.dog.hunger = Math.floor(player.dog.hunger * 2/3);
+                if (player.dog.hunger <= 0) player.dog.dead = true;
+                updateHungerUI();
+                savePlayerData();
+                alert('你被武器击中！');
+            }
+        });
+    }
+
+    // 其他玩家
+    const otherDogsMap = new Map();
+    let selectedOtherId = null;
+
+    // DOM 元素
+    const feedCountSpan = document.getElementById('feedCountDisplay');
+    const sizeSpan = document.getElementById('sizeDisplay');
+    const nextGoalSpan = document.getElementById('nextGoal');
+    const hungerSpan = document.getElementById('hungerDisplay');
+    const foodCountSpan = document.getElementById('foodCountDisplay');
+    const weaponCountSpan = document.getElementById('weaponCountDisplay');
+    const collectBtn = document.getElementById('collectFoodBtn');
+    const feedHungerBtn = document.getElementById('feedHungerBtn');
+    const selectedDogInfo = document.getElementById('selectedDogInfo');
+    const onlineCountSpan = document.getElementById('onlineCount');
+    const friendsListDiv = document.getElementById('friendsList');
+    const friendRequestsDiv = document.getElementById('friendRequestsList');
+    const mailListDiv = document.getElementById('mailList');
+    const myUserIdSpan = document.getElementById('myUserId');
+    myUserIdSpan.innerText = window.__currentUser || 'guest';
+
+    function updateGrowthTarget() {
+        const feed = player.dog.feedCount;
+        const th = player.thresholds;
+        let next = th.find(t => t > feed);
+        nextGoalSpan.innerText = (next !== undefined) ? (next - feed) : 'MAX';
+    }
+    function updateSizeDisplay() {
+        sizeSpan.innerText = player.dog.sizeMultiplier.toFixed(1);
+        feedCountSpan.innerText = player.dog.feedCount;
+        updateGrowthTarget();
+    }
+    function updateHungerUI() {
+        hungerSpan.innerText = `${player.dog.hunger}/100`;
+        foodCountSpan.innerText = player.dog.foodInventory;
+    }
+    function updateWeaponUI() {
+        weaponCountSpan.innerText = `${player.dog.weapons}/3`;
+    }
+    updateSizeDisplay(); updateHungerUI(); updateWeaponUI();
+
+    // 饥饿定时
+    setInterval(() => {
+        if (player.dog.dead) return;
+        const now = Date.now();
+        const hoursPassed = (now - player.dog.lastHungerUpdate) / (3600 * 1000);
+        if (hoursPassed >= 1) {
+            const lost = Math.floor(hoursPassed) * 5;
+            player.dog.hunger = Math.max(0, player.dog.hunger - lost);
+            player.dog.lastHungerUpdate += Math.floor(hoursPassed) * 3600 * 1000;
+            if (player.dog.hunger <= 0) {
+                player.dog.dead = true;
+                alert('你的小狗饿死了...');
+            }
+            updateHungerUI(); savePlayerData();
+        }
+    }, 60000);
+
+    collectBtn.addEventListener('click', () => {
+        if (player.dog.dead) { alert('小狗已死亡'); return; }
+        const now = Date.now();
+        if (now - player.dog.lastFoodCollect < 3600 * 1000) { alert('领取冷却中'); return; }
+        player.dog.foodInventory += 1;
+        player.dog.lastFoodCollect = now;
+        updateHungerUI(); savePlayerData();
+        alert('获得一个狗粮');
+    });
+
+    feedHungerBtn.addEventListener('click', () => {
+        if (player.dog.dead) { alert('小狗已死亡'); return; }
+        if (player.dog.foodInventory <= 0) { alert('没有狗粮'); return; }
+        if (player.dog.hunger >= 100) { alert('已经很饱'); return; }
+        player.dog.foodInventory -= 1;
+        player.dog.hunger = Math.min(100, player.dog.hunger + 30);
+        player.dog.feedCount += 1;
+        player.dog.lastFeedTime = Date.now();
+        let newStage = player.dog.growthStage;
+        for (let i = player.dog.growthStage; i < player.thresholds.length; i++) {
+            if (player.dog.feedCount >= player.thresholds[i]) newStage = i + 1;
+            else break;
+        }
+        if (newStage !== player.dog.growthStage) {
+            player.dog.growthStage = newStage;
+            player.dog.sizeMultiplier = 1 + 0.2 * newStage;
+        }
+        updateSizeDisplay(); updateHungerUI(); savePlayerData();
+        accelerateEndTime = Date.now() + 60000;
+    });
+
+    // 加速移动
+    let accelerateEndTime = 0;
+    const baseSpeed = 2.0;
+    function getCurrentSpeed() {
+        const now = Date.now();
+        if (now < accelerateEndTime) {
+            const remaining = accelerateEndTime - now;
+            const factor = 1 + (remaining / 60000);
+            return baseSpeed * factor;
+        }
+        return baseSpeed;
+    }
+
+    // ---------- 多Broker MQTT ----------
+    const brokerUrls = [
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker-cn.emqx.io:8084/mqtt',
+        'wss://test.mosquitto.org:8081/mqtt',
+        'wss://mqtt.eclipseprojects.io:443/mqtt'
+    ];
+    const mqttOptions = {
+        clientId: clientId,
+        clean: true,
+        connectTimeout: 30 * 1000,
+        reconnectPeriod: 5000,
+        keepalive: 60,
+        rejectUnauthorized: false
+    };
+    let brokerIndex = 0;
+    function connectMQTT() {
+        if (brokerIndex >= brokerUrls.length) {
+            console.warn('所有 MQTT broker 尝试失败');
+            return;
+        }
+        console.log(`尝试连接 MQTT broker: ${brokerUrls[brokerIndex]}`);
+        mqttClient = mqtt.connect(brokerUrls[brokerIndex], mqttOptions);
+        mqttClient.on('connect', () => {
+            console.log('MQTT 连接成功');
+            brokerIndex = 0;
+            mqttClient.subscribe(`room/${roomId}/pos/+`);
+            mqttClient.subscribe(`room/${roomId}/image/+`);
+            mqttClient.subscribe(`room/${roomId}/invite/+`);
+            mqttClient.subscribe(`room/${roomId}/accept/+`);
+            mqttClient.subscribe(`room/${roomId}/weapon_hit/+`);
+            publishMyPos();
+            if (myDogImageBase64) {
+                mqttClient.publish(`room/${roomId}/image/${clientId}`, myDogImageBase64);
+            }
+        });
+        mqttClient.on('error', (err) => {
+            console.warn(`MQTT 连接错误 (${brokerUrls[brokerIndex]}):`, err);
+            brokerIndex++;
+            if (brokerIndex < brokerUrls.length) {
+                connectMQTT();
+            }
+        });
+    }
+    connectMQTT();
+
+    setInterval(() => {
+        if (mqttClient && mqttClient.connected && !player.dog.dead) {
+            publishMyPos();
+            checkAttackCollisions(); // 每500ms检测一次碰撞攻击
+        }
+    }, 500);
+
+    function publishMyPos() {
+        if (!mqttClient || player.dog.dead) return;
+        mqttClient.publish(`room/${roomId}/pos/${clientId}`, JSON.stringify({
+            x: player.x, y: player.y, name: player.name,
+            feedCount: player.dog.feedCount, stage: player.dog.growthStage, size: player.dog.sizeMultiplier,
+            weapons: player.dog.weapons
+        }));
+    }
+
+    mqttClient.on('message', (topic, message) => {
+        const parts = topic.split('/');
+        if (parts.length !== 4) return;
+        const type = parts[2]; const fromId = parts[3];
+        if (fromId === clientId) return;
+        if (type === 'pos') {
+            try {
+                const data = JSON.parse(message.toString());
+                let dog = otherDogsMap.get(fromId);
+                if (!dog) {
+                    dog = { id: fromId, name: data.name || '狗友', x: data.x, y: data.y,
+                        dog: { feedCount: data.feedCount, growthStage: data.stage, sizeMultiplier: data.size,
+                               imageElement: null, weapons: data.weapons || 0, dead: false },
+                        lastSeen: Date.now() };
+                    otherDogsMap.set(fromId, dog);
+                } else {
+                    dog.x = data.x; dog.y = data.y;
+                    dog.dog.feedCount = data.feedCount; dog.dog.growthStage = data.stage; dog.dog.sizeMultiplier = data.size;
+                    dog.dog.weapons = data.weapons || 0;
+                    dog.lastSeen = Date.now();
+                }
+            } catch(e){}
+        } else if (type === 'image') {
+            const base64 = message.toString();
+            let dog = otherDogsMap.get(fromId);
+            if (!dog) {
+                dog = { id: fromId, name: '狗友', x:200, y:200,
+                    dog: { feedCount:0, growthStage:0, sizeMultiplier:1.0, imageBase64:base64, imageElement:null, weapons:0, dead:false },
+                    lastSeen: Date.now() };
+                otherDogsMap.set(fromId, dog);
+            } else { dog.dog.imageBase64 = base64; dog.lastSeen = Date.now(); }
+            const img = new Image();
+            img.src = base64;
+            img.onload = () => { if (dog) dog.dog.imageElement = img; };
+        } else if (type === 'invite') {
+            const sender = message.toString();
+            if (confirm(`${sender} 邀请你传送到ta身边，是否接受？`)) {
+                mqttClient.publish(`room/${roomId}/accept/${sender}`, clientId);
+            }
+        } else if (type === 'accept') {
+            // 接受者将自己传送到邀请者身边？简化：不实现
+        }
+    });
+
+    setInterval(() => {
+        const now = Date.now();
+        for (let [id, dog] of otherDogsMap.entries()) {
+            if (now - dog.lastSeen > 12000) otherDogsMap.delete(id);
+        }
+        onlineCountSpan.innerText = otherDogsMap.size + 1;
+    }, 3000);
+
+    document.getElementById('saveDogBtn').addEventListener('click', () => {
+        const base64 = paintCanvas.toDataURL('image/png');
+        myDogImageBase64 = base64;
+        const img = new Image();
+        img.src = base64;
+        img.onload = () => {
+            myDogImage = img;
+            savePlayerData();
+            if (mqttClient) mqttClient.publish(`room/${roomId}/image/${clientId}`, base64);
+            alert('小狗绘制已保存！');
+        };
+    });
+
+    // 互动菜单
+    const interactMenu = document.getElementById('interactMenu');
+    canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const mouseX = (e.clientX - rect.left) * scaleX;
+        const mouseY = (e.clientY - rect.top) * scaleY;
+
+        // 先检查是否点击物品
+        for (let i = mapItems.length-1; i>=0; i--) {
+            const item = mapItems[i];
+            if (Math.hypot(mouseX - item.x, mouseY - item.y) < 20) {
+                pickupItem(i);
+                return;
+            }
+        }
+
+        // 检查是否点击其他小狗
+        let hitId = null;
+        for (let [id, dog] of otherDogsMap.entries()) {
+            const sizeBase = 18;
+            const r = sizeBase * (dog.dog.sizeMultiplier || 1.0);
+            if (Math.hypot(mouseX - dog.x, mouseY - dog.y) <= r + 10) { hitId = id; break; }
+        }
+        if (hitId) {
+            selectedOtherId = hitId;
+            const dog = otherDogsMap.get(hitId);
+            selectedDogInfo.innerText = `🐕 选中: ${dog.name}`;
+            interactMenu.style.display = 'flex';
+            interactMenu.style.left = (e.clientX - 50) + 'px';
+            interactMenu.style.top = (e.clientY - 100) + 'px';
+            interactMenu.innerHTML = `
+                <button id="menuAddFriend">➕ 加好友</button>
+                <button id="menuFollow">👣 自动跟随</button>
+                <button id="menuCancel">✕ 取消</button>
+            `;
+            document.getElementById('menuAddFriend').onclick = () => {
+                player.friendRequests.push({ from: dog.name, time: Date.now() });
+                savePlayerData();
+                alert(`好友请求已发送给 ${dog.name}`);
+                interactMenu.style.display = 'none';
+            };
+            document.getElementById('menuFollow').onclick = () => {
+                window.followTarget = hitId;
+                alert(`开始跟随 ${dog.name}`);
+                interactMenu.style.display = 'none';
+            };
+            document.getElementById('menuCancel').onclick = () => {
+                interactMenu.style.display = 'none';
+            };
+        } else {
+            // 检查是否点击自己
+            const sizeBase = 18;
+            const r = sizeBase * player.dog.sizeMultiplier;
+            if (Math.hypot(mouseX - player.x, mouseY - player.y) <= r + 10) {
+                interactMenu.style.display = 'flex';
+                interactMenu.style.left = (e.clientX - 50) + 'px';
+                interactMenu.style.top = (e.clientY - 100) + 'px';
+                interactMenu.innerHTML = `
+                    <button id="menuPet">🤚 抚摸</button>
+                    <button id="menuGames">🎮 小游戏</button>
+                    <button id="menuCancelSelf">✕ 取消</button>
+                `;
+                document.getElementById('menuPet').onclick = () => {
+                    player.dog.intimacy = Math.min(player.dog.intimacy + 2, 30);
+                    savePlayerData();
+                    alert(`亲密度+2，当前${player.dog.intimacy}`);
+                    interactMenu.style.display = 'none';
+                };
+                document.getElementById('menuGames').onclick = () => {
+                    document.getElementById('gamesPanel').classList.add('show');
+                    interactMenu.style.display = 'none';
+                };
+                document.getElementById('menuCancelSelf').onclick = () => {
+                    interactMenu.style.display = 'none';
+                };
+                return;
+            }
+            // 点击空地，移动
+            player.targetX = Math.min(width-50, Math.max(50, mouseX));
+            player.targetY = Math.min(height-60, Math.max(60, mouseY));
+            selectedOtherId = null;
+            selectedDogInfo.innerText = '👆 点击小狗';
+            interactMenu.style.display = 'none';
+        }
+    });
+
+    // 跟随逻辑
+    setInterval(() => {
+        if (window.followTarget && otherDogsMap.has(window.followTarget)) {
+            let target = otherDogsMap.get(window.followTarget);
+            player.targetX = target.x + 30;
+            player.targetY = target.y;
+        }
+    }, 100);
+
+    // 好友相关
+    function refreshFriendsUI() {
+        friendsListDiv.innerHTML = '';
+        player.friends.forEach(f => {
+            const div = document.createElement('div');
+            div.className = 'friend-item';
+            div.innerHTML = `<span>${f}</span><button class="giftBtn" data-friend="${f}">🎁 赠狗粮</button>`;
+            friendsListDiv.appendChild(div);
+        });
+        document.querySelectorAll('.giftBtn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const friend = e.target.dataset.friend;
+                const lastGiftKey = `gift_${window.__currentUser}_${friend}_${new Date().toDateString()}`;
+                if (localStorage.getItem(lastGiftKey)) { alert('今天已经赠送过了'); return; }
+                if (player.dog.foodInventory < 1) { alert('你没有狗粮'); return; }
+                player.dog.foodInventory -= 1;
+                player.mails.push({ from: friend, food: 1, time: Date.now(), claimed: false });
+                savePlayerData();
+                localStorage.setItem(lastGiftKey, '1');
+                updateHungerUI();
+                refreshMailUI();
+                alert('狗粮赠送成功(模拟)');
+            });
+        });
+        friendRequestsDiv.innerHTML = '';
+        player.friendRequests.forEach((req, idx) => {
+            const div = document.createElement('div');
+            div.className = 'request-item';
+            div.innerHTML = `<span>${req.from}</span><div><button class="acceptReq" data-index="${idx}">✅ 同意</button><button class="rejectReq" data-index="${idx}">❌ 拒绝</button></div>`;
+            friendRequestsDiv.appendChild(div);
+        });
+        document.querySelectorAll('.acceptReq').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = e.target.dataset.index;
+                const req = player.friendRequests[idx];
+                player.friends.push(req.from);
+                player.friendRequests.splice(idx, 1);
+                savePlayerData();
+                refreshFriendsUI();
+            });
+        });
+        document.querySelectorAll('.rejectReq').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = e.target.dataset.index;
+                player.friendRequests.splice(idx, 1);
+                savePlayerData();
+                refreshFriendsUI();
+            });
+        });
+    }
+
+    function refreshMailUI() {
+        mailListDiv.innerHTML = '';
+        player.mails.forEach((mail, idx) => {
+            const div = document.createElement('div');
+            div.className = 'mail-item';
+            div.innerHTML = `<span>${mail.from} 送你一个狗粮</span>${!mail.claimed ? '<button class="claimMail" data-index="'+idx+'">领取</button>' : '<span>已领取</span>'}`;
+            mailListDiv.appendChild(div);
+        });
+        document.querySelectorAll('.claimMail').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = e.target.dataset.index;
+                const mail = player.mails[idx];
+                if (!mail.claimed) {
+                    player.dog.foodInventory += mail.food;
+                    mail.claimed = true;
+                    savePlayerData();
+                    updateHungerUI();
+                    refreshMailUI();
+                }
+            });
+        });
+    }
+
+    document.getElementById('sendFriendRequestBtn').addEventListener('click', () => {
+        const targetId = document.getElementById('searchFriendId').value.trim();
+        if (!targetId || targetId === window.__currentUser) return;
+        player.friendRequests.push({ from: targetId, time: Date.now() });
+        savePlayerData();
+        refreshFriendsUI();
+        alert('好友请求已发送(模拟)');
+    });
+
+    document.getElementById('changeNameBtn').addEventListener('click', () => {
+        const newName = document.getElementById('dogNameInput').value.trim();
+        if (newName) { player.name = newName; savePlayerData(); alert('名字已修改'); }
+    });
+
+    document.getElementById('changePwdBtn').addEventListener('click', () => {
+        const old = document.getElementById('oldPwd').value;
+        const newp = document.getElementById('newPwd').value;
+        try {
+            let usersDB = JSON.parse(localStorage.getItem('cyberdog_users_v5') || '{}');
+            if (usersDB[window.__currentUser].password !== old) { alert('旧密码错误'); return; }
+            usersDB[window.__currentUser].password = newp;
+            localStorage.setItem('cyberdog_users_v5', JSON.stringify(usersDB));
+            alert('密码已修改');
+        } catch (e) { alert('修改失败'); }
+    });
+
+    // 关闭按钮
+    document.getElementById('closePaint').onclick = () => document.getElementById('paintPanel').classList.remove('show');
+    document.getElementById('closeBackpack').onclick = () => document.getElementById('backpackPanel').classList.remove('show');
+    document.getElementById('closeFriends').onclick = () => document.getElementById('friendsPanel').classList.remove('show');
+    document.getElementById('closeMail').onclick = () => document.getElementById('mailPanel').classList.remove('show');
+    document.getElementById('closeSettings').onclick = () => document.getElementById('settingsPanel').classList.remove('show');
+    document.getElementById('closeGames').onclick = () => document.getElementById('gamesPanel').classList.remove('show');
+
+    // 菜单
+    const menuIcon = document.getElementById('menuIcon');
+    const appsPopup = document.getElementById('appsPopup');
+    menuIcon.addEventListener('click', () => appsPopup.classList.toggle('show'));
+
+    document.getElementById('appPaint').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('paintPanel').classList.add('show');
+    });
+    document.getElementById('appBackpack').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('backpackPanel').classList.add('show');
+    });
+    document.getElementById('appFriends').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('friendsPanel').classList.add('show');
+        refreshFriendsUI();
+    });
+    document.getElementById('appMail').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('mailPanel').classList.add('show');
+        refreshMailUI();
+    });
+    document.getElementById('appSettings').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('settingsPanel').classList.add('show');
+    });
+    document.getElementById('appGames').addEventListener('click', () => {
+        appsPopup.classList.remove('show');
+        document.getElementById('gamesPanel').classList.add('show');
+        updateGameCountsUI();
+    });
+
+    // ---------- 小游戏实现 ----------
+    // 每日重置检查
+    function checkGameReset() {
+        const now = Date.now();
+        if (now - player.lastGameReset > 24*60*60*1000) {
+            player.gameCounts = { archery:2, sudoku:2, frisbee:2 };
+            player.lastGameReset = now;
+            savePlayerData();
+        }
+    }
+    setInterval(checkGameReset, 60*60*1000);
+
+    function updateGameCountsUI() {
+        const cnt = player.gameCounts;
+        document.getElementById('gameCountDisplay').innerText = `🏹${cnt.archery} 🔢${cnt.sudoku} 🥏${cnt.frisbee}`;
+    }
+    updateGameCountsUI();
+
+    // 射箭游戏
+    const archeryCanvas = document.getElementById('gameArcheryCanvas');
+    const archeryCtx = archeryCanvas.getContext('2d');
+    let archeryActive = false;
+    let archeryTargetX = 200, archeryTargetY = 75;
+    let archeryScore = 0;
+    function drawArchery() {
+        archeryCtx.clearRect(0, 0, 400, 150);
+        // 画靶
+        archeryCtx.beginPath();
+        archeryCtx.arc(archeryTargetX, archeryTargetY, 20, 0, 2*Math.PI);
+        archeryCtx.fillStyle = '#d44';
+        archeryCtx.fill();
+        archeryCtx.beginPath();
+        archeryCtx.arc(archeryTargetX, archeryTargetY, 12, 0, 2*Math.PI);
+        archeryCtx.fillStyle = '#ffa';
+        archeryCtx.fill();
+        archeryCtx.beginPath();
+        archeryCtx.arc(archeryTargetX, archeryTargetY, 5, 0, 2*Math.PI);
+        archeryCtx.fillStyle = '#d00';
+        archeryCtx.fill();
+        if (archeryActive) {
+            archeryCtx.font = '20px sans-serif';
+            archeryCtx.fillStyle = '#000';
+            archeryCtx.fillText('点击屏幕射箭!', 120, 30);
+        }
+    }
+    drawArchery();
+
+    document.getElementById('playArcheryBtn').addEventListener('click', () => {
+        checkGameReset();
+        if (player.gameCounts.archery <= 0) { alert('今日射箭次数已用完'); return; }
+        if (player.dog.hunger < 10) { alert('饥饿度不足10'); return; }
+        archeryActive = true;
+        drawArchery();
+        // 临时监听canvas点击
+        function archeryClickHandler(e) {
+            if (!archeryActive) return;
+            const rect = archeryCanvas.getBoundingClientRect();
+            const scaleX = 400 / rect.width;
+            const scaleY = 150 / rect.height;
+            const clickX = (e.clientX - rect.left) * scaleX;
+            const clickY = (e.clientY - rect.top) * scaleY;
+            const dist = Math.hypot(clickX - archeryTargetX, clickY - archeryTargetY);
+            const success = dist < 20; // 射中靶心区域
+            archeryActive = false;
+            archeryCanvas.removeEventListener('click', archeryClickHandler);
+
+            player.dog.hunger -= 10;
+            player.gameCounts.archery -= 1;
+            if (success) {
+                player.dog.foodInventory += 1;
+                alert('射箭成功！-10饥饿，+1狗粮');
+            } else {
+                alert('射箭失败，-10饥饿');
+            }
+            updateHungerUI();
+            updateGameCountsUI();
+            savePlayerData();
+            drawArchery(); // 重绘清除文字
+        }
+        archeryCanvas.addEventListener('click', archeryClickHandler);
+    });
+
+    // 数独游戏 (2x2简单填空)
+    const sudokuInputs = [
+        document.getElementById('sudoku1'),
+        document.getElementById('sudoku2'),
+        document.getElementById('sudoku3'),
+        document.getElementById('sudoku4')
+    ];
+    // 生成一个简单数独题目 (2x2，数字1-2)
+    function generateSudoku() {
+        // 随机生成一个正确解
+        let solution = [
+            [1,2],
+            [2,1]
+        ];
+        // 随机隐藏一个格
+        let hidden = Math.floor(Math.random() * 4);
+        for (let i=0; i<4; i++) {
+            if (i === hidden) {
+                sudokuInputs[i].value = '';
+                sudokuInputs[i].dataset.solution = solution[Math.floor(i/2)][i%2];
+            } else {
+                sudokuInputs[i].value = solution[Math.floor(i/2)][i%2];
+                sudokuInputs[i].dataset.solution = solution[Math.floor(i/2)][i%2];
+            }
+        }
+    }
+    generateSudoku();
+
+    document.getElementById('checkSudokuBtn').addEventListener('click', () => {
+        checkGameReset();
+        if (player.gameCounts.sudoku <= 0) { alert('今日数独次数已用完'); return; }
+        if (player.dog.hunger < 10) { alert('饥饿度不足10'); return; }
+        let correct = true;
+        for (let i=0; i<4; i++) {
+            let val = sudokuInputs[i].value.trim();
+            let sol = sudokuInputs[i].dataset.solution;
+            if (val != sol) { correct = false; break; }
+        }
+        player.dog.hunger -= 10;
+        player.gameCounts.sudoku -= 1;
+        if (correct) {
+            player.dog.foodInventory += 1;
+            alert('数独正确！-10饥饿，+1狗粮');
+        } else {
+            alert('数独错误，-10饥饿');
+        }
+        updateHungerUI();
+        updateGameCountsUI();
+        savePlayerData();
+        generateSudoku(); // 生成新题目
+    });
+
+    // 丢飞盘游戏
+    const frisbeeCanvas = document.getElementById('gameFrisbeeCanvas');
+    const frisbeeCtx = frisbeeCanvas.getContext('2d');
+    let frisbeeActive = false;
+    let frisbeePos = { x: 50, y: 75 };
+    let frisbeeVx = 5;
+    let frisbeeVy = 0.5;
+    let catchZone = { x: 300, y: 75, r: 20 };
+    let animationId = null;
+    function drawFrisbee() {
+        frisbeeCtx.clearRect(0, 0, 400, 150);
+        // 画接球区
+        frisbeeCtx.beginPath();
+        frisbeeCtx.arc(catchZone.x, catchZone.y, catchZone.r, 0, 2*Math.PI);
+        frisbeeCtx.fillStyle = '#8b9d8b';
+        frisbeeCtx.fill();
+        // 画飞盘
+        frisbeeCtx.beginPath();
+        frisbeeCtx.arc(frisbeePos.x, frisbeePos.y, 12, 0, 2*Math.PI);
+        frisbeeCtx.fillStyle = '#f90';
+        frisbeeCtx.fill();
+    }
+    drawFrisbee();
+
+    document.getElementById('playFrisbeeBtn').addEventListener('click', () => {
+        checkGameReset();
+        if (player.gameCounts.frisbee <= 0) { alert('今日丢飞盘次数已用完'); return; }
+        if (player.dog.hunger < 10) { alert('饥饿度不足10'); return; }
+        if (frisbeeActive) return;
+        frisbeeActive = true;
+        frisbeePos = { x: 50, y: 75 };
+        frisbeeVx = 5;
+        function animate() {
+            if (!frisbeeActive) return;
+            frisbeePos.x += frisbeeVx;
+            frisbeePos.y += Math.sin(frisbeePos.x * 0.05) * 2; // 简单波动
+            drawFrisbee();
+            // 检查是否进入接球区
+            if (Math.hypot(frisbeePos.x - catchZone.x, frisbeePos.y - catchZone.y) < catchZone.r + 12) {
+                // 接住
+                clearInterval(animationId);
+                frisbeeActive = false;
+                player.dog.hunger -= 10;
+                player.gameCounts.frisbee -= 1;
+                player.dog.foodInventory += 1;
+                alert('接住飞盘！-10饥饿，+1狗粮');
+                updateHungerUI();
+                updateGameCountsUI();
+                savePlayerData();
+                drawFrisbee();
+            } else if (frisbeePos.x > 450) {
+                // 飞出界
+                clearInterval(animationId);
+                frisbeeActive = false;
+                player.dog.hunger -= 10;
+                player.gameCounts.frisbee -= 1;
+                alert('飞盘飞出界，-10饥饿');
+                updateHungerUI();
+                updateGameCountsUI();
+                savePlayerData();
+                drawFrisbee();
+            }
+        }
+        animationId = setInterval(animate, 50);
+    });
+
+    // 关闭面板时停止飞盘动画
+    document.getElementById('closeGames').addEventListener('click', () => {
+        if (animationId) clearInterval(animationId);
+        frisbeeActive = false;
+    });
+
+    // 绘制循环
+    function drawBackground() {
+        ctx.fillStyle = '#86b392'; ctx.fillRect(0, 0, width, height);
+        // 画障碍物
+        ctx.fillStyle = '#5a4c3b';
+        obstacles.forEach(obs => ctx.fillRect(obs.x, obs.y, obs.w, obs.h));
+        // 画花草房子
+        for (let i = 0; i < 30; i++) {
+            ctx.beginPath(); ctx.moveTo(30 + i*35, 400); ctx.lineTo(20 + i*35, 350); ctx.lineTo(40 + i*35, 350); ctx.fillStyle = '#5d946b'; ctx.fill();
+        }
+        ctx.fillStyle = '#c49a6c'; ctx.fillRect(60, 200, 110, 110);
+        ctx.fillStyle = '#b03a2e'; ctx.beginPath(); ctx.moveTo(40, 200); ctx.lineTo(115, 140); ctx.lineTo(190, 200); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e8c378'; ctx.fillRect(100, 250, 30, 40);
+        for (let f = 0; f < 8; f++) {
+            ctx.beginPath(); ctx.arc(750 + f*20, 380 + (f%2)*15, 8, 0, 2*Math.PI); ctx.fillStyle = '#f7b2b2'; ctx.fill();
+            ctx.fillStyle = '#f5ed6a'; ctx.beginPath(); ctx.arc(750 + f*20, 380 + (f%2)*15, 4, 0, 2*Math.PI); ctx.fill();
+        }
+        // 画物品
+        mapItems.forEach(item => {
+            ctx.font = '28px "Segoe UI"';
+            ctx.fillStyle = '#000';
+            ctx.fillText(item.type === 'food' ? '🍖' : '⚔️', item.x-14, item.y+10);
+        });
+    }
+
+    function drawDog(ctx, x, y, dogData, name, imageElement, isPlayer = false) {
+        if (dogData.dead) return;
+        const sizeBase = 18;
+        const r = sizeBase * (dogData.sizeMultiplier || 1.0);
+        if (imageElement) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, 2*Math.PI);
+            ctx.clip();
+            ctx.drawImage(imageElement, x - r, y - r, r*2, r*2);
+            ctx.restore();
+        } else {
+            ctx.beginPath(); ctx.arc(x, y, r, 0, 2*Math.PI); ctx.fillStyle = '#8B5A2B'; ctx.fill();
+        }
+        // 绘制武器环绕
+        if (dogData.weapons > 0) {
+            ctx.font = '24px "Segoe UI"';
+            ctx.fillStyle = '#d44';
+            ctx.fillText('⚔️'.repeat(dogData.weapons), x - 20, y - r - 20);
+        }
+        ctx.font = 'bold 14px "Segoe UI"';
+        ctx.fillStyle = '#1d3429';
+        ctx.fillText(name, x - 30, y - r - 12);
+        if (isPlayer) { ctx.fillStyle = '#cc7b2b'; ctx.fillText('⭐ 我', x - 20, y - r - 32); }
+    }
+
+    function updateAndDraw() {
+        if (!player.dog.dead) {
+            const speed = getCurrentSpeed();
+            let dx = player.targetX - player.x, dy = player.targetY - player.y;
+            let dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+                let newX = player.x + (dx / dist) * Math.min(speed, dist);
+                let newY = player.y + (dy / dist) * Math.min(speed, dist);
+                if (!collidesWithObstacles(newX, newY, 18 * player.dog.sizeMultiplier)) {
+                    player.x = newX;
+                    player.y = newY;
+                } else {
+                    if (!collidesWithObstacles(newX, player.y, 18 * player.dog.sizeMultiplier)) player.x = newX;
+                    else if (!collidesWithObstacles(player.x, newY, 18 * player.dog.sizeMultiplier)) player.y = newY;
+                }
+            } else {
+                player.x = player.targetX; player.y = player.targetY;
+            }
+        }
+
+        drawBackground();
+
+        for (let [id, dog] of otherDogsMap.entries()) {
+            if (dog.dog.dead) continue;
+            let img = dog.dog.imageElement || null;
+            drawDog(ctx, dog.x, dog.y, dog.dog, dog.name, img, false);
+            if (id === selectedOtherId) {
+                ctx.beginPath(); ctx.arc(dog.x, dog.y, 22 * (dog.dog.sizeMultiplier||1), 0, 2*Math.PI); ctx.strokeStyle = '#f5d742'; ctx.lineWidth = 5; ctx.stroke();
+            }
+        }
+
+        if (!player.dog.dead) {
+            if (myDogImage) {
+                drawDog(ctx, player.x, player.y, player.dog, player.name, myDogImage, true);
+            } else {
+                ctx.beginPath(); ctx.arc(player.x, player.y, 18, 0, 2*Math.PI); ctx.fillStyle = '#aaa'; ctx.fill();
+                ctx.fillText('我(先绘图)', player.x-30, player.y-30);
+            }
+        } else {
+            ctx.fillStyle = '#333'; ctx.font = 'bold 20px sans-serif';
+            ctx.fillText('💀 小狗已死亡', player.x-60, player.y-30);
+        }
+
+        requestAnimationFrame(updateAndDraw);
+    }
+    updateAndDraw();
+
+    // 加载画板图像
+    if (myDogImageBase64) {
+        const img = new Image();
+        img.src = myDogImageBase64;
+        img.onload = () => {
+            paintCtx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+            paintCtx.drawImage(img, 0, 0, PAINT_SIZE, PAINT_SIZE);
+            paintCtx.strokeStyle = '#888'; paintCtx.lineWidth = 1; paintCtx.setLineDash([2,2]); paintCtx.strokeRect(0,0,PAINT_SIZE,PAINT_SIZE); paintCtx.setLineDash([]);
+        };
+    } else {
+        // 默认示例
+        paintCtx.fillStyle = '#8B5A2B';
+        paintCtx.beginPath(); paintCtx.arc(64,64,50,0,2*Math.PI); paintCtx.fill();
+        paintCtx.fillStyle = 'white';
+        paintCtx.beginPath(); paintCtx.arc(44,50,10,0,2*Math.PI); paintCtx.fill();
+        paintCtx.beginPath(); paintCtx.arc(84,50,10,0,2*Math.PI); paintCtx.fill();
+        paintCtx.fillStyle = '#000';
+        paintCtx.beginPath(); paintCtx.arc(44,50,5,0,2*Math.PI); paintCtx.fill();
+        paintCtx.beginPath(); paintCtx.arc(84,50,5,0,2*Math.PI); paintCtx.fill();
+    }
+
+    window.gameInitialized = true;
+    console.log('游戏初始化完成');
+};
+</script>
+</body>
+</html>
